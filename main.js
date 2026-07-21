@@ -1,7 +1,7 @@
 /* FollowMate Electron main process. */
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, shell, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -25,6 +25,17 @@ function configureStore() {
   const userData = app.getPath('userData');
   dataStore = createDataStore({ dataFile: path.join(userData, 'customers.json'), backupDir: path.join(userData, 'backups'), maxBackups: BACKUP_COUNT });
   telemetry = createTelemetry({ settingsFile: path.join(userData, 'telemetry.json'), endpoint: METRICS_ENDPOINT });
+}
+
+function lockDownSession() {
+  // The app is fully local and never needs device or media permissions.
+  // Deny every permission request/check so a compromised or unexpected
+  // renderer cannot silently gain camera, microphone, clipboard, etc.
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  // Block any attempt to download files through the hidden session.
+  ses.on('will-download', event => event.preventDefault());
 }
 
 function isAllowedExternalUrl(url) {
@@ -109,6 +120,7 @@ function refreshTrayMenu() {
 }
 
 app.whenReady().then(() => {
+  lockDownSession();
   configureStore();
   createWindow();
   buildTray();
