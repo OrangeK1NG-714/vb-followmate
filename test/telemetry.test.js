@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createTelemetry } = require('../telemetry');
+const { createTelemetry, normalizeEndpoint } = require('../telemetry');
 
 function tmpSettings() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'followmate-tel-'));
@@ -80,4 +80,27 @@ test('每天最多一次 active，每次启动一次 open', async () => {
   clock = Date.parse('2026-07-21T10:00:00');
   await t.reportLaunch();               // open + active (new day)
   assert.deepEqual(sent, ['open', 'active', 'open', 'open', 'active']);
+});
+
+test('只允许 HTTPS 或本机 HTTP 统计地址', () => {
+  assert.equal(normalizeEndpoint('https://metrics.example.com/api/collect'), 'https://metrics.example.com/api/collect');
+  assert.equal(normalizeEndpoint('http://localhost:8787/api/collect'), 'http://localhost:8787/api/collect');
+  assert.equal(normalizeEndpoint('http://metrics.example.com/api/collect'), '');
+  assert.equal(normalizeEndpoint('file:///tmp/collect'), '');
+});
+
+test('统计请求限制事件、禁止重定向并携带超时信号', async () => {
+  const calls = [];
+  const telemetry = createTelemetry({
+    settingsFile: tmpSettings(),
+    endpoint: 'https://metrics.example.com/api/collect',
+    fetchImpl: async (_url, options) => { calls.push(options); return { ok: true }; }
+  });
+  telemetry.setEnabled(true);
+  assert.equal(await telemetry.send('unexpected'), false);
+  assert.equal(await telemetry.send('open'), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].redirect, 'error');
+  assert.equal(calls[0].credentials, 'omit');
+  assert.ok(calls[0].signal instanceof AbortSignal);
 });

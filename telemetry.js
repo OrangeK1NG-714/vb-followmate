@@ -3,6 +3,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const ALLOWED_EVENTS = new Set(['open', 'active']);
+
+function normalizeEndpoint(value) {
+  try {
+    const url = new URL(typeof value === 'string' ? value.trim() : '');
+    const local = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
 
 // FollowMate anonymous usage telemetry.
 //
@@ -14,8 +26,16 @@ const crypto = require('node:crypto');
 //     id, or any PII ever leaves the machine.
 //   * A disabled or unconfigured telemetry instance is a silent no-op.
 
-function createTelemetry({ settingsFile, endpoint = '', fetchImpl, logger = console, now = () => Date.now() } = {}) {
+function createTelemetry({
+  settingsFile,
+  endpoint = '',
+  fetchImpl,
+  logger = console,
+  now = () => Date.now(),
+  timeoutMs = 5_000
+} = {}) {
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+  const target = normalizeEndpoint(endpoint);
   let settings = readSettings();
 
   function readSettings() {
@@ -66,14 +86,26 @@ function createTelemetry({ settingsFile, endpoint = '', fetchImpl, logger = cons
   }
 
   async function send(event) {
-    if (!settings.enabled || !endpoint || !doFetch) return false;
+    if (!settings.enabled || !target || !doFetch || !ALLOWED_EVENTS.has(event)) return false;
     const body = JSON.stringify({ project: 'followmate', event, anonId: ensureAnonId() });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    timeout.unref?.();
     try {
-      const res = await doFetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      const res = await doFetch(target, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+        credentials: 'omit',
+        redirect: 'error',
+        signal: controller.signal
+      });
       return res && res.ok !== false;
     } catch (error) {
       logger.debug?.('telemetry send failed', error?.message);
       return false;
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -94,4 +126,4 @@ function createTelemetry({ settingsFile, endpoint = '', fetchImpl, logger = cons
   return { isEnabled, setEnabled, reportLaunch, send, ensureAnonId };
 }
 
-module.exports = { createTelemetry };
+module.exports = { createTelemetry, normalizeEndpoint };
