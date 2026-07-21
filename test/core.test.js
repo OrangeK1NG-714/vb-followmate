@@ -48,8 +48,13 @@ test('escapeHTML protects all user supplied markup', () => {
 });
 
 test('nextDailyRun schedules the next fixed local time', () => {
-  const now = new Date('2026-07-16T08:30:00+08:00');
-  assert.equal(core.nextDailyRun(now, '09:00').toISOString(), '2026-07-16T01:00:00.000Z');
-  const after = new Date('2026-07-16T10:00:00+08:00');
-  assert.equal(core.nextDailyRun(after, '09:00').toISOString(), '2026-07-17T01:00:00.000Z');
+  const before = new Date(2026, 6, 16, 8, 30);
+  const sameDayRun = core.nextDailyRun(before, '09:00');
+  assert.equal(sameDayRun.getHours(), 9);
+  assert.equal(sameDayRun.getTime() - before.getTime(), 30 * 60 * 1000);
+
+  const after = new Date(2026, 6, 16, 10, 0);
+  const nextDayRun = core.nextDailyRun(after, '09:00');
+  assert.equal(nextDayRun.getHours(), 9);
+  assert.equal(nextDayRun.getTime() - after.getTime(), 23 * 60 * 60 * 1000);
 });
