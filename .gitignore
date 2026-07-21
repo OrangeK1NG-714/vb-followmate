@@ -1,0 +1,24 @@
+.DS_Store
+*.log
+
+# Dependencies
+node_modules/
+
+# Runtime and generated files
+storage/
+data/
+dist/
+release/
+coverage/
+*.sqlite
+*.sqlite-*
+*.dmg
+*.exe
+*.app/
+
+# Local secrets and signing credentials
+.env
+.env.local
+.env.*
+!.env.example
+cert/
