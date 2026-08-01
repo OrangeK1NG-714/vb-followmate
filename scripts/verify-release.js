@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const required = ['main.js', 'preload.js', 'index.html', 'app.js', 'core.js', 'storage.js', 'scheduler.js', 'build/icon.svg'];
+const required = ['main.js', 'preload.js', 'index.html', 'app.js', 'core.js', 'customer-data.js', 'daily-tick.js', 'storage.js', 'scheduler.js', 'build/icon.svg'];
 const missing = required.filter(file => !fs.existsSync(path.join(root, file)));
 if (missing.length) { console.error(`发布检查失败，缺少：${missing.join(', ')}`); process.exit(1); }
 if (packageJson.build.mac.icon !== 'build/icon.icns' || packageJson.build.win.icon !== 'build/icon.ico') {

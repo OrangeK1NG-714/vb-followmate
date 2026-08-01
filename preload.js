@@ -9,7 +9,6 @@ contextBridge.exposeInMainWorld('followmateAPI', Object.freeze({
   exportJSON: customers => ipcRenderer.invoke('export:json', customers),
   exportCSV: csvText => ipcRenderer.invoke('export:csv', csvText),
   importFile: () => ipcRenderer.invoke('import:file'),
-  notify: (title, body) => ipcRenderer.invoke('notify', { title, body }),
   openBackups: () => ipcRenderer.invoke('backups:open'),
   onDailyCheck: callback => {
     if (typeof callback !== 'function') return () => {};

@@ -6,6 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const core = require('./core');
+const { runDailyTick } = require('./daily-tick');
 const { createDataStore } = require('./storage');
 const { scheduleDaily } = require('./scheduler');
 const { createTelemetry } = require('./telemetry');
@@ -78,15 +79,16 @@ function openBackups() {
 
 function notifySummary() {
   if (!dataStore) return;
-  const summary = core.summarizeDue(dataStore.load());
-  const total = summary.overdue + summary.due;
-  if (total && Notification.isSupported()) {
-    const parts = [];
-    if (summary.overdue) parts.push(`${summary.overdue} 个已逾期`);
-    if (summary.due) parts.push(`${summary.due} 个今天到期`);
-    new Notification({ title: 'FollowMate · 今日跟进提醒', body: `你有 ${total} 个客户需要跟进(${parts.join('、')})。别让订单溜走!` }).show();
-  }
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('daily-check');
+  return runDailyTick({
+    customers: dataStore.load(),
+    summarizeDue: core.summarizeDue,
+    showSystemNotification: notification => {
+      if (Notification.isSupported()) new Notification(notification).show();
+    },
+    signalRenderer: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('daily-check');
+    },
+  });
 }
 
 function buildTray() {
@@ -161,11 +163,5 @@ ipcMain.handle('import:file', async () => {
     if (!['.csv', '.json'].includes(ext)) throw new Error('仅支持 CSV 或 JSON 文件');
     return { ok: true, content: fs.readFileSync(filePath, 'utf8'), ext };
   } catch (error) { return { ok: false, error: error.message }; }
-});
-ipcMain.handle('notify', (_event, payload) => {
-  const title = String(payload && payload.title || 'FollowMate').slice(0, 120);
-  const body = String(payload && payload.body || '').slice(0, 1000);
-  if (Notification.isSupported() && body) new Notification({ title, body }).show();
-  return { ok: true };
 });
 ipcMain.handle('backups:open', () => openBackups().then(error => ({ ok: !error, error })));
