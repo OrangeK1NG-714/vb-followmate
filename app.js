@@ -1,5 +1,6 @@
 /* FollowMate renderer. UI text and data rules are kept in core.js. */
 const core = window.FollowMateCore;
+const { createCustomerDataPort } = window.FollowMateCustomerData;
 const { STAGES, SOURCES, TIMEZONES, LOG_TYPES } = core;
 const STORE_KEY = 'followmate_customers_v1';
 const IS_ELECTRON = typeof window.followmateAPI !== 'undefined';
@@ -19,11 +20,16 @@ function storageSet(key, value) {
   try { localStorage.setItem(key, value); } catch (error) { console.warn('浏览器存储不可用:', error); }
 }
 
+const customerData = createCustomerDataPort({
+  electronApi: IS_ELECTRON ? window.followmateAPI : null,
+  storage: { getItem: storageGet, setItem: storageSet },
+  storeKey: STORE_KEY,
+  validateCustomers: core.validateCustomers,
+});
+
 async function loadCustomers() {
   try {
-    const data = IS_ELECTRON ? await window.followmateAPI.loadData() : JSON.parse(storageGet(STORE_KEY) || '[]');
-    const validation = core.validateCustomers(data);
-    return validation.valid ? data : [];
+    return await customerData.load();
   } catch (error) {
     console.error('读取数据失败:', error);
     return [];
@@ -32,14 +38,7 @@ async function loadCustomers() {
 
 async function saveCustomers(list) {
   try {
-    const validation = core.validateCustomers(list);
-    if (!validation.valid) throw new Error(validation.errors.join('；'));
-    if (IS_ELECTRON) {
-      const result = await window.followmateAPI.saveData(list);
-      if (!result || !result.ok) throw new Error(result && result.error ? result.error : '保存失败');
-    } else {
-      storageSet(STORE_KEY, JSON.stringify(list));
-    }
+    await customerData.save(list);
   } catch (error) {
     console.error('保存数据失败:', error);
     toast(`保存失败：${error.message}`);
@@ -259,12 +258,12 @@ function bindDataTools() {
   if (openBackups) openBackups.onclick = async () => { if (IS_ELECTRON) await window.followmateAPI.openBackups(); else toast('浏览器模式没有备份目录'); };
 }
 
-function notifyToday() {
+function promptToday() {
   const summary = core.summarizeDue(customers);
   const total = summary.overdue + summary.due;
-  if (!total || !IS_ELECTRON) return;
+  if (!total) return;
   const parts = []; if (summary.overdue) parts.push(`${summary.overdue} 个已逾期`); if (summary.due) parts.push(`${summary.due} 个今天到期`);
-  window.followmateAPI.notify('FollowMate · 今日跟进提醒', `你有 ${total} 个客户需要跟进(${parts.join('、')})。别让订单溜走!`);
+  toast(`今日提醒：${parts.join('、')}，共 ${total} 个客户需要跟进`);
 }
 
 function seedDemo() {
@@ -285,8 +284,8 @@ async function init() {
   document.getElementById('list-body').onclick = event => { const card = event.target.closest('[data-customer-id]'); if (card) selectCustomer(card.dataset.customerId); };
   bindDataTools(); bindSearch(); customers = await loadCustomers();
   if (!customers.length && !storageGet('followmate_seeded')) { seedDemo(); storageSet('followmate_seeded', '1'); }
-  refresh(); notifyToday();
-  if (IS_ELECTRON) window.followmateAPI.onDailyCheck(() => { refresh(); notifyToday(); });
+  refresh();
+  if (IS_ELECTRON) window.followmateAPI.onDailyCheck(() => { refresh(); promptToday(); });
 }
 
 init();
